@@ -1,0 +1,16 @@
+# private — never pushed
+CLAUDE.md
+PLAN.md
+private/
+profiles/*.yaml
+!profiles/example.yaml
+.env
+
+# python / tooling
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.db
+.DS_Store

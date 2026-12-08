@@ -1,0 +1,21 @@
+# Copy to profiles/<name>.yaml (gitignored) and fill in.
+name: example
+output_language: en            # language of the Telegram messages (en, sk, ...)
+
+location:
+  cities: [Bratislava]
+  remote_ok: true
+work_mode: [remote, hybrid]    # any of: onsite, hybrid, remote
+
+keywords:
+  include: [python, backend]   # at least one should appear in the offer
+  exclude: [senior manager]    # skip offers containing these
+
+min_salary:
+  amount: 2500
+  currency: EUR
+  period: month                # month | year | hour
+
+cv_path: private/cv/example.pdf
+telegram_chat_id: "123456789"
+min_score: 7                   # notify only offers scored >= this (0–10)
