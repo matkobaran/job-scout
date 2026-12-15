@@ -1,6 +1,7 @@
 # job-scout
 
-> **Work in progress.** Phase 0: project skeleton only — nothing useful runs yet.
+> **Work in progress.** Jobs are collected, deduplicated, filtered per profile and sent to
+> Telegram. LLM scoring against the CV is not built yet.
 
 A personal job-search assistant. It regularly collects new job offers, filters them by
 each person's criteria, asks an LLM to compare every promising offer with that person's CV,
@@ -14,8 +15,9 @@ Works for any profession, not only IT.
 | Part | State |
 | --- | --- |
 | Project skeleton, lint, tests, CI | done |
-| Job sources + dedupe | planned |
-| Telegram notifications | planned |
+| Job sources + dedupe (SQLite) | done — StartupJobs.cz |
+| Profiles + simple prefilter (city, keywords, salary) | done |
+| Telegram notifications | done |
 | CV understanding (LLM) | planned |
 | Fit evaluation (LLM) | planned |
 | Scheduled runs + evals | planned |
@@ -30,8 +32,12 @@ No LLM frameworks — every prompt and parsing step is explicit.
 
 Only sources that allow automated access (checked against their terms and robots.txt).
 
-- [Arbeitnow](https://www.arbeitnow.com) — jobs from the free public
-  [Arbeitnow Job Board API](https://www.arbeitnow.com/blog/job-board-api).
+- [StartupJobs.cz](https://www.startupjobs.cz) — the public offers sitemap plus the
+  schema.org `JobPosting` data on each offer page; only unseen offers, max 40 per run,
+  1 request per second.
+
+Sites whose terms forbid automated reading (e.g. jobs.cz, prace.cz, LinkedIn) are
+not scraped.
 
 ## Privacy
 
@@ -43,10 +49,17 @@ never leaves your machine.
 
 ```bash
 uv sync                  # create .venv and install dependencies
-uv run job-scout         # run the CLI
+uv run job-scout fetch           # fetch sources, print new jobs
+uv run job-scout run --dry-run   # fetch + filter per profile, print instead of sending
+uv run job-scout run             # ... and send to Telegram
+uv run job-scout chats           # chat ids of people who wrote to the bot
 uv run pytest            # tests
 uv run ruff check .      # lint
 uv run ruff format .     # format
 ```
 
-Copy `.env.example` to `.env` and `profiles/example.yaml` to `profiles/<name>.yaml`.
+Setup:
+1. Copy `.env.example` to `.env`; create a bot with [@BotFather](https://t.me/BotFather) and
+   put its token in `TELEGRAM_BOT_TOKEN`.
+2. Each person sends `/start` to the bot; `uv run job-scout chats` prints their chat ids.
+3. Copy `profiles/example.yaml` to `profiles/<name>.yaml` per person and fill it in.

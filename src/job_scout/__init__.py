@@ -4,5 +4,7 @@ __version__ = "0.1.0"
 
 
 def main() -> None:
-    """CLI entry point (`uv run job-scout`). Subcommands arrive in Phase 1."""
-    print(f"job-scout {__version__} — nothing to do yet (Phase 0 skeleton).")
+    """CLI entry point (`uv run job-scout ...`)."""
+    from job_scout.cli import main as cli_main
+
+    cli_main()
