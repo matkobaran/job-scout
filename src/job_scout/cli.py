@@ -1,4 +1,4 @@
-"""Command line: `job-scout fetch | run | chats`."""
+"""Command line: `job-scout fetch | run | chats | ping`."""
 
 import argparse
 import asyncio
@@ -11,7 +11,7 @@ import httpx
 from job_scout import db, telegram
 from job_scout.http import make_client
 from job_scout.models import Job
-from job_scout.profiles import load_profiles, matches
+from job_scout.profiles import Profile, load_profiles, matches
 from job_scout.settings import Settings
 from job_scout.sources import SOURCES
 
@@ -56,13 +56,22 @@ async def cmd_fetch(settings: Settings, source: str | None) -> None:
         _print_job(job)
 
 
-async def cmd_run(settings: Settings, dry_run: bool) -> None:
+def _token(settings: Settings) -> str:
+    if not settings.telegram_bot_token:
+        raise SystemExit("TELEGRAM_BOT_TOKEN is not set (.env). See README → Setup.")
+    return settings.telegram_bot_token.get_secret_value()
+
+
+def _profiles(settings: Settings) -> list[Profile]:
     profiles = load_profiles(settings.profiles_dir)
     if not profiles:
         raise SystemExit(f"No profiles in {settings.profiles_dir}/ (copy example.yaml).")
-    token = settings.telegram_bot_token.get_secret_value() if settings.telegram_bot_token else None
-    if not token and not dry_run:
-        raise SystemExit("TELEGRAM_BOT_TOKEN is not set (.env). Use --dry-run to only print.")
+    return profiles
+
+
+async def cmd_run(settings: Settings, dry_run: bool) -> None:
+    profiles = _profiles(settings)
+    token = None if dry_run else _token(settings)
 
     conn = db.connect(settings.db_path)
     since = datetime.now(UTC) - NOTIFY_WINDOW
@@ -74,19 +83,40 @@ async def cmd_run(settings: Settings, dry_run: bool) -> None:
             print(f"\n[{profile.name}] {len(picked)} matching jobs")
             for job in picked:
                 _print_job(job)
-                if dry_run:
+                if token is None:
                     continue
-                assert token is not None
-                await telegram.notify(client, token, profile.telegram_chat_id, job)
+                try:
+                    await telegram.notify(client, token, profile.telegram_chat_id, job)
+                except (telegram.TelegramError, httpx.HTTPError) as exc:
+                    # Usually a wrong chat id or the person blocked the bot: skip this
+                    # profile, keep the job unnotified, carry on with the others.
+                    log.error("telegram to %s failed: %s", profile.name, exc)
+                    break
                 db.mark_notified(conn, job.id, profile.name)
                 await asyncio.sleep(1)  # stay far below Telegram's per-chat limit
 
 
-async def cmd_chats(settings: Settings) -> None:
-    if not settings.telegram_bot_token:
-        raise SystemExit("TELEGRAM_BOT_TOKEN is not set (.env).")
+async def cmd_ping(settings: Settings) -> None:
+    """Send a test message to every profile's chat."""
+    token = _token(settings)
     async with make_client() as client:
-        chats = await telegram.recent_chats(client, settings.telegram_bot_token.get_secret_value())
+        for profile in _profiles(settings):
+            try:
+                await telegram.call(
+                    client,
+                    token,
+                    "sendMessage",
+                    chat_id=profile.telegram_chat_id,
+                    text=f"✅ job-scout is connected — profile “{profile.name}”.",
+                )
+                print(f"[{profile.name}] OK")
+            except (telegram.TelegramError, httpx.HTTPError) as exc:
+                print(f"[{profile.name}] FAILED: {exc}")
+
+
+async def cmd_chats(settings: Settings) -> None:
+    async with make_client() as client:
+        chats = await telegram.recent_chats(client, _token(settings))
     if not chats:
         print("No messages yet — send /start to the bot from Telegram, then run this again.")
     for chat_id, name in chats.items():
@@ -103,11 +133,12 @@ def main(argv: list[str] | None = None) -> None:
     p_run = sub.add_parser("run", help="fetch, filter per profile, send to Telegram")
     p_run.add_argument("--dry-run", action="store_true", help="print instead of sending")
     sub.add_parser("chats", help="show chat ids of people who wrote to the bot")
+    sub.add_parser("ping", help="send a test message to every profile's chat")
 
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
-        format="%(levelname)s %(name)s: %(message)s",
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     # httpx logs every request URL at INFO — and Telegram URLs contain the bot token.
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -119,3 +150,5 @@ def main(argv: list[str] | None = None) -> None:
         asyncio.run(cmd_run(settings, args.dry_run))
     elif args.command == "chats":
         asyncio.run(cmd_chats(settings))
+    elif args.command == "ping":
+        asyncio.run(cmd_ping(settings))

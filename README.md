@@ -53,6 +53,7 @@ uv run job-scout fetch           # fetch sources, print new jobs
 uv run job-scout run --dry-run   # fetch + filter per profile, print instead of sending
 uv run job-scout run             # ... and send to Telegram
 uv run job-scout chats           # chat ids of people who wrote to the bot
+uv run job-scout ping            # test message to every profile's chat
 uv run pytest            # tests
 uv run ruff check .      # lint
 uv run ruff format .     # format
@@ -63,3 +64,7 @@ Setup:
    put its token in `TELEGRAM_BOT_TOKEN`.
 2. Each person sends `/start` to the bot; `uv run job-scout chats` prints their chat ids.
 3. Copy `profiles/example.yaml` to `profiles/<name>.yaml` per person and fill it in.
+4. `uv run job-scout ping`, then `uv run job-scout run --dry-run`, then `uv run job-scout run`.
+5. Run it on a schedule (macOS launchd, also catches up after sleep):
+   `scripts/schedule.sh install 3` (every 3 h) · `scripts/schedule.sh status` ·
+   `scripts/schedule.sh uninstall`. Log: `data/job-scout.log`.

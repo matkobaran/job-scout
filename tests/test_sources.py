@@ -48,3 +48,20 @@ def test_startupjobs_fetch_only_requests_unknown_offers(fixture_text) -> None:
     offer_requests = [p for p in requested if "/nabidka/" in p]
     assert len(offer_requests) == 2  # 34453 was known → not requested
     assert len(jobs) == 1  # 34452 returned 404 → skipped
+
+
+def test_startupjobs_one_broken_offer_does_not_lose_the_rest(fixture_text) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("offers.xml"):
+            return httpx.Response(200, text=fixture_text("startupjobs_sitemap.xml"))
+        if "/nabidka/34453/" in request.url.path:
+            return httpx.Response(500)
+        if "/nabidka/34452/" in request.url.path:
+            return httpx.Response(200, text='<script type="application/ld+json">{bad json</script>')
+        return httpx.Response(200, text=fixture_text("startupjobs_offer.html"))
+
+    async def go():
+        async with make_client(transport=httpx.MockTransport(handler)) as client:
+            return await startupjobs.fetch(client, known_ids=set(), delay=0)
+
+    assert [j.id for j in asyncio.run(go())] == ["startupjobs:21324"]

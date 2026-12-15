@@ -14,6 +14,7 @@ capped per run, with a pause between requests.
 
 import asyncio
 import json
+import logging
 import re
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -22,6 +23,8 @@ import httpx
 
 from job_scout.models import Job, Salary
 from job_scout.text import html_to_text
+
+log = logging.getLogger(__name__)
 
 NAME = "startupjobs"
 SITEMAP_URL = "https://www.startupjobs.cz/sitemap/offers.xml"
@@ -112,10 +115,17 @@ async def fetch(
     for i, (offer_id, url) in enumerate(new[:max_new]):
         if i:
             await asyncio.sleep(delay)
-        page = await client.get(url)
-        if page.status_code == 404:  # offer removed between sitemap and now
+        try:
+            page = await client.get(url)
+            if page.status_code == 404:  # offer removed between sitemap and now
+                continue
+            page.raise_for_status()
+            job = parse_offer(page.text, offer_id, url)
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            # One broken offer (network hiccup, odd JSON-LD) must not lose the others.
+            # It stays unknown, so the next run tries it again.
+            log.warning("startupjobs offer %s skipped: %s", offer_id, exc)
             continue
-        page.raise_for_status()
-        if job := parse_offer(page.text, offer_id, url):
+        if job:
             jobs.append(job)
     return jobs
