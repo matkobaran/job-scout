@@ -26,6 +26,13 @@ Python 3.12 · uv · Pydantic v2 · httpx (async) · SQLite · OpenAI-compatible
 (cloud or local Ollama) · Telegram Bot API · pytest · ruff · GitHub Actions.
 No LLM frameworks — every prompt and parsing step is explicit.
 
+## Job sources
+
+Only sources that allow automated access (checked against their terms and robots.txt).
+
+- [Arbeitnow](https://www.arbeitnow.com) — jobs from the free public
+  [Arbeitnow Job Board API](https://www.arbeitnow.com/blog/job-board-api).
+
 ## Privacy
 
 CVs and personal profiles never enter the repo (`private/` and `profiles/*.yaml` are
